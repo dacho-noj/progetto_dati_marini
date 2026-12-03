@@ -1,4 +1,6 @@
 import requests
+import sqlite3
+from datetime import datetime, timezone
 
 x = requests.get('https://marine-api.open-meteo.com/v1/marine?latitude=41.65&longitude=12.20&hourly=wave_height,wave_period,sea_surface_temperature&forecast_days=1')
 data = x.json()
@@ -15,10 +17,33 @@ variabili = ["wave_height", "wave_period", "sea_surface_temperature"]
 #     print(f"Ora: {ora} | Onda: {altezza} | Periodo: {periodo} | Temperatura: {temperatura}")
 
 
+now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+conn = sqlite3.connect("pesca.db")
+cursor = conn.cursor()
+
 
 for i in range(len(h["time"])):
     for var in variabili:
-        print(f"Data e ora: {h['time'][i]}  |  {var}  |  {h[var][i]}")
+        cursor.execute("""
+            INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (h["time"][i], now_utc, 1, var, 0, h[var][i], "open-meteo", "forecast")
+            )
+
+conn.commit()
+
+cursor.execute("SELECT COUNT(*) FROM measures")
+print("Dati dell'API inseriti nel database: ", cursor.fetchone()[0])
+
+conn.close()
+
+
+
+
+
+
+
 
 
 
