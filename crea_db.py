@@ -1,4 +1,5 @@
 import sqlite3
+from config import SPOTS
 
 conn = sqlite3.connect("pesca.db")
 cursor = conn.cursor()
@@ -27,13 +28,23 @@ cursor.execute("""
         )
     """)
 
-cursor.execute("""
-    INSERT OR IGNORE INTO spots (name, longitude, latitude, coastline_orientation)
-        VALUES(?, ?, ?, ?)""",
-        ("Ostia", 12.20, 41.65, 250)
-    )
-cursor.execute("SELECT * FROM spots")
+# cursor.execute("""
+#     INSERT OR IGNORE INTO spots (name, longitude, latitude, coastline_orientation)
+#         VALUES(?, ?, ?, ?)""",
+#         ("Ostia", 12.20, 41.65, 250)
+#     )
+# cursor.execute("SELECT * FROM spots")
 
+for spot in SPOTS:
+    cursor.execute("""
+        INSERT OR IGNORE INTO spots (id, name, longitude, latitude, coastline_orientation)
+        VALUES(?, ?, ?, ?, ?)""",
+        (spot["id"], spot["name"], spot["longitude"], spot["latitude"], spot["coastline_orientation"])
+        
+    )
+
+cursor.execute("SELECT * FROM spots")
+print(cursor.fetchall())
 
 conn.commit()
 conn.close()
