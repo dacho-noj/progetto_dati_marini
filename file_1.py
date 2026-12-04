@@ -1,94 +1,112 @@
+# Main file where we execute the code to get our data for every measure in every spot
+
 import requests
 import sqlite3
-import urllib
-from config import SPOTS, MARINE_VARIABLES 
-from datetime import datetime, timezone
+import os
+from config import SPOTS, MARINE_VARIABLES, WEATHER_VARIABLES   
+from datetime import datetime, timezone, timedelta
 
 
 
-# print("\nData's first 5 times: ", data["hourly"]["time"][:5])
-# print("\nData's first 5 wave's heights: ", data["hourly"]["wave_height"][:5])
-# print("\nData's first 5 wave's periods: ", data["hourly"]["wave_period"][:5])
-# print("\nData's first 5 sea surface temperatures: ", data["hourly"]["sea_surface_temperature"][:5], "\n")
+current_directory = os.path.dirname(os.path.abspath(__file__))
+path_db = os.path.join(current_directory, "pesca.db")
+conn = sqlite3.connect(path_db)
 
-
-variabili = ["wave_height", "wave_period", "sea_surface_temperature"]
-
-# for ora, altezza, periodo, temperatura in zip(h["time"], h["wave_height"], h["wave_period"], h["sea_surface_temperature"]):
-#     print(f"Ora: {ora} | Onda: {altezza} | Periodo: {periodo} | Temperatura: {temperatura}")
-
-
-
-# conn = sqlite3.connect("pesca.db")
-# cursor = conn.cursor()
-
-
-# for i in range(len(h["time"])):
-#     for var in variabili:
-#         cursor.execute("""
-#             INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
-#             VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-#             (h["time"][i], now_utc, 1, var, 0, h[var][i], "open-meteo", "forecast")
-#             )
-
-# conn.commit()
-
-# cursor.execute("SELECT COUNT(*) FROM measures")
-# print("Righe totali nel database:", cursor.fetchone()[0])
-
-# conn.close()
-
-
-
-
-
+# URLS for our APIs, one for marine data and one for weather data ( respetcively for MARINE_VARIABLES and WEATHER_VARIABLES )
 url_marine = "https://marine-api.open-meteo.com/v1/marine"
+url_weather = "https://api.open-meteo.com/v1/forecast"
+
+# now_utc gets the current time
 now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-conn = sqlite3.connect("pesca.db")
 cursor = conn.cursor()
 
-
-
-
-
+# Cicle every spot, for heach of them get their latitude and longitude ( fundamental for APIs ), get their measured ( equals for every spot )
+# forecast_days is for getting data for one day only
+# daily is to get sunrise or sunset, which influences fishes activity
+# Parameters are to be passed to the URL for our APIs
 for spot in SPOTS:
-    parametri = {
-        "latitude": spot["latitude"],
-        "longitude": spot["longitude"],
-        "hourly": ",".join(MARINE_VARIABLES),
-        "forecast_days": 1
-    }
+    try:
+        parameters_marine = {
+            "latitude": spot["latitude"],
+            "longitude": spot["longitude"],
+            "hourly": ",".join(MARINE_VARIABLES),
+            "forecast_days": 1
+        }
 
-    resp = requests.get(url_marine, params=parametri)
-    data = resp.json()
-    h = data["hourly"]
-    print(f"Dati salvati per spot {spot["name"]}")
-    for i in range(len(h["time"])):
-        for var in MARINE_VARIABLES:
-            cursor.execute("""
+        parameters_weather = {
+            "latitude": spot["latitude"],
+            "longitude": spot["longitude"],
+            "hourly": ",".join(WEATHER_VARIABLES),
+            "daily": "sunrise,sunset",
+            "forecast_days": 1
+        }
+        
+        # resp_marine will get data from marine's variables' API
+        # Will be converted in JSON
+        resp_marine = requests.get(url_marine, params=parameters_marine)
+        resp_marine.raise_for_status()
+        data_marine = resp_marine.json()
+        h_marine = data_marine["hourly"]
+
+        # resp_weather will get data from weather's variables' API
+        # Will be converted in JSON
+        resp_weather = requests.get(url_weather, params=parameters_weather)
+        resp_weather.raise_for_status()
+        data_weather = resp_weather.json()
+        h_weather = data_weather["hourly"]
+
+        # Cicle for every hour of the day
+        for i in range(len(h_marine["time"])):
+            # Cicle for every attribute in MARINE_VARIABLES ( 4 )
+            for var in MARINE_VARIABLES:
+                # Execute the query for every iteration ( around 96 times )
+                cursor.execute("""
+                    INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (h_marine["time"][i], now_utc, spot["id"], var, 0, h_marine[var][i], "open-meteo", "forecast")
+                )
+
+        # Cicle for every hour of the day
+        for i in range(len(h_weather["time"])):
+            # Cicle for every attribute in WEATHER_VARIABLES
+            for var in WEATHER_VARIABLES:
+                # Execute the query for every iteration
+                cursor.execute("""
+                    INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (h_weather["time"][i], now_utc, spot["id"], var, 0, h_weather[var][i], "open-meteo", "forecast")
+                )
+
+        d_weather = data_weather["daily"]
+        for i in range(len(d_weather["time"])):
+            for var in ["sunrise", "sunset"]:
+                time_str = d_weather[var][i].split("T")[1]
+                hours, minutes = time_str.split(":")
+                minutes_value = int(hours) * 60 + int(minutes)
+
+                cursor.execute("""
                 INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
-                (h["time"][i], now_utc, spot["id"], var, 0, h[var][i], "open-meteo", "forecast")
-            )
+                    VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (d_weather["time"][i], now_utc, spot["id"], var, 0, minutes_value, "open-meteo", "forecast")
+                )
 
+        print(f"Dati salvati per spot {spot['name']}")
+    # In case servers are down, Internet isn't optimal or any other exception, print the error and the spot it influences
+    except Exception as e:
+        print(f"Si è verificato un errore per lo spot {spot['name']}: {e}")
 
+# Automatically deletes data 30 days old
+limit_30dd = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%S")
+cursor.execute("DELETE FROM measures WHERE ts_valid < ?", (limit_30dd,))
 conn.commit()
 cursor.execute("SELECT spot_id, COUNT(*) FROM measures GROUP BY spot_id")
 print(cursor.fetchall())
 
+# cursor.execute("SELECT spot_id, COUNT(*) FROM measures WHERE value IS NULL GROUP BY spot_id")
+# print("Valori vuoti per ogni spot: ", cursor.fetchall())
 conn.close()
 
-    # print(f"Spot: {spot["name"]}  |   Latitudine: {spot["latitude"]}  |  Longitudine: {spot["longitude"]}")
-
-
-
-
-
-
-
-    # for var in MARINE_VARIABLES:
-    #     print(f"\nZona: {spot["name"]}  |  Longitudine: {spot["longitude"]}  |  Latitude: {spot["latitude"]}  |  {var}") 
-
+   
 
 
 
