@@ -17,7 +17,7 @@ path_db = os.path.join(current_directory, "pesca.db")
 # current_data is also used for: 
 #                                   argument when storing data in 'advice' stored by evaluate_fishing function
 #                                   getting wind_direction_10m, used for 'wind_dir' in classify_wind_direction
-def get_spot_condition(spot_id: int, ts_valid: str) -> dict:
+def get_spot_condition(spot_id: int, ts_valid: str, source: str = "open-meteo") -> dict:
     with sqlite3.connect(path_db) as conn:
         cursor = conn.cursor()
         cursor.execute("""
@@ -25,7 +25,8 @@ def get_spot_condition(spot_id: int, ts_valid: str) -> dict:
             FROM measures
             WHERE spot_id = ?
             AND ts_valid = ?
-        """, (spot_id, ts_valid))
+            AND source = ?
+        """, (spot_id, ts_valid, source))
         return dict(cursor.fetchall())
 
 
@@ -189,6 +190,27 @@ def analyze_sea_trend(current_data: dict, past_data: dict) -> str:
 
 # -------------------------------------------------------------------------
 
+
+def analyze_tide_trend(current_real_data: dict, past_real_data: dict) -> str:
+    current_real_wave = current_real_data.get("water_level")
+    past_real_wave = past_real_data.get("water_level")
+
+
+    if current_real_wave is None or past_real_wave is None:
+        return "Dati marea non presenti!"
+    else:
+        real_diff = round(current_real_wave - past_real_wave, 2)
+        if real_diff >= 0.05:
+            return f"Marea crescente: {real_diff}m"
+        elif real_diff <= -0.05:
+            return f"Marea calente: {real_diff}m"
+        else:
+            return "Marea stazionaria"
+
+
+# -------------------------------------------------------------------------
+
+
 # This function gets the last downloaded conditions, takes as argument spot_id and ts_valid
 def get_last_download_time(spot_id: int, ts_valid: str) -> str:
     with sqlite3.connect(path_db) as conn:
@@ -237,7 +259,6 @@ for spot in SPOTS:
     sun_data = get_spot_condition(spot_id, today_utc)
 
     # For every spot get its attual pressure and past one and attual wind direction
-
     wind_dir = current_data.get("wind_direction_10m", 0)
 
     #For everyspot indicates which fishing style is going to be the best, his wind_type ( 'Onshore', 'Offshore' or 'Lateral')
@@ -247,11 +268,23 @@ for spot in SPOTS:
     sea_trend = analyze_sea_trend(current_data, past_data)
     score = calculate_activity_index(now_minutes, sun_data, current_data, past_data)
 
-    print(f"\n {spot_name}  |  Previsione delle: {italian_time}  |  Dati del: {italian_dl}\n Consiglio di pesca: {advice}  |  Vento: {wind_type}  |  Attività pesci: {score}/100  |  Stato della marea: {sea_trend}")
-    for var, val in current_data.items():
-        print(f"   {var}: {val}") 
+    current_real_data = get_spot_condition(spot_id, now_utc, source="ispra")
+    past_real_data = get_spot_condition(spot_id, past_3h_utc, source="ispra")
+    tide_trend = analyze_tide_trend(current_real_data, past_real_data)
+
+
+    print(f"\n {spot_name}  |  Previsione delle: {italian_time}  |  Dati del: {italian_dl}\n Consiglio di pesca: {advice}  |  Vento: {wind_type}  |  Attività pesci: {score}/100  |  Stato della marea: {sea_trend}  |  Stato della marea ISPRA: {tide_trend}\n")
+    for var1, val1 in current_data.items():
+        print(f"   Dati attuali:   {var1}: {val1}")
+    print("\n---------------------------------------------------------\n") 
     for var2, val2 in past_data.items():
         print(f"   Dati passati:   {var2}: {val2}")
+    print("\n---------------------------------------------------------\n") 
+    for var3, val3 in current_real_data.items():
+        print(f"   Dati reali attuali ISPRA:   {var3}: {val3}")
+    print("\n---------------------------------------------------------\n") 
+    for var4, val4 in past_real_data.items():
+        print(f"   Dati reali passati ISPRA:   {var4}: {val4}")
 
 
 

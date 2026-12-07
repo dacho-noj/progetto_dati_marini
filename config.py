@@ -8,42 +8,48 @@ SPOTS = [
         "name": "Torvaianica",
         "latitude": 41.63,
         "longitude": 12.43,
-        "coastline_orientation": 228
+        "coastline_orientation": 228,
+        "ispra_station_id" : 34
     },
     {
         "id": 2,
         "name": "Marina di Ardea",
         "latitude": 41.55,
         "longitude": 12.51,
-        "coastline_orientation": 225
+        "coastline_orientation": 225,
+        "ispra_station_id" : 34
     },
     {
         "id": 3,
         "name": "Anzio",
         "latitude": 41.44,
         "longitude": 12.62,
-        "coastline_orientation": 215
+        "coastline_orientation": 215,
+        "ispra_station_id" : 34
     },
     {
         "id": 4,
         "name": "Nettuno",
         "latitude": 41.45,
         "longitude": 12.66,
-        "coastline_orientation": 200
+        "coastline_orientation": 200,
+        "ispra_station_id" : 34
     },
     {
         "id": 5,
         "name": "Idroscalo di Ostia",
         "latitude": 41.73,
         "longitude": 12.20,
-        "coastline_orientation": 255
+        "coastline_orientation": 255,
+        "ispra_station_id": 17
     },
     {
         "id": 6,
         "name": "Fregene",
         "latitude": 41.85,
         "longitude": 12.18,
-        "coastline_orientation": 250
+        "coastline_orientation": 250,
+        "ispra_station_id": 17
     }
 ]
 
