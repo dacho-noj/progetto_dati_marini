@@ -30,7 +30,7 @@ for spot in SPOTS:
             "latitude": spot["latitude"],
             "longitude": spot["longitude"],
             "hourly": ",".join(MARINE_VARIABLES),
-            "forecast_days": 1
+            "forecast_days": 3
         }
 
         parameters_weather = {
@@ -38,7 +38,7 @@ for spot in SPOTS:
             "longitude": spot["longitude"],
             "hourly": ",".join(WEATHER_VARIABLES),
             "daily": "sunrise,sunset",
-            "forecast_days": 1
+            "forecast_days": 3
         }
         
         # resp_marine will get data from marine's variables' API
@@ -61,7 +61,7 @@ for spot in SPOTS:
             for var in MARINE_VARIABLES:
                 # Execute the query for every iteration ( around 96 times )
                 cursor.execute("""
-                    INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
+                    INSERT OR REPLACE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
                     VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
                     (h_marine["time"][i], now_utc, spot["id"], var, 0, h_marine[var][i], "open-meteo", "forecast")
                 )
@@ -72,7 +72,7 @@ for spot in SPOTS:
             for var in WEATHER_VARIABLES:
                 # Execute the query for every iteration
                 cursor.execute("""
-                    INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
+                    INSERT OR REPLACE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
                     VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
                     (h_weather["time"][i], now_utc, spot["id"], var, 0, h_weather[var][i], "open-meteo", "forecast")
                 )
@@ -85,7 +85,7 @@ for spot in SPOTS:
                 minutes_value = int(hours) * 60 + int(minutes)
 
                 cursor.execute("""
-                INSERT OR IGNORE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
+                INSERT OR REPLACE INTO measures (ts_valid, ts_emission, spot_id, variable, depth_m, value, source, type)
                     VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
                     (d_weather["time"][i], now_utc, spot["id"], var, 0, minutes_value, "open-meteo", "forecast")
                 )

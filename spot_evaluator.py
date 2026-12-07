@@ -1,13 +1,22 @@
-import sqlite3
+import sqlite3 
 import os
+
 from datetime import datetime, timezone, timedelta
+from config import SPOTS
+from zoneinfo import ZoneInfo
 
 current_directory = os.path.dirname(os.path.abspath(__file__))
 path_db = os.path.join(current_directory, "pesca.db")
 
-now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00")
+
+# -------------------------------------------------------------------------
 
 
+# This function takes as arguments the ID for the spot your trying to get data of and the specific time for specific conditions
+# Stores the result in current_data
+# current_data is also used for: 
+#                                   argument when storing data in 'advice' stored by evaluate_fishing function
+#                                   getting wind_direction_10m, used for 'wind_dir' in classify_wind_direction
 def get_spot_condition(spot_id: int, ts_valid: str) -> dict:
     with sqlite3.connect(path_db) as conn:
         cursor = conn.cursor()
@@ -19,25 +28,15 @@ def get_spot_condition(spot_id: int, ts_valid: str) -> dict:
         """, (spot_id, ts_valid))
         return dict(cursor.fetchall())
 
-# print(f"Funzione condizioni per spot:  {get_spot_condition(1, now_utc)}")
 
-now_dt = datetime.now(timezone.utc)
+# -------------------------------------------------------------------------
 
-today_utc = now_dt.strftime("%Y-%m-%d")
-past_3h_utc = (now_dt - timedelta(hours=3)).strftime("%Y-%m-%dT%H:00")
 
-current_data = get_spot_condition(1, now_utc)
-past_data = get_spot_condition(1, past_3h_utc)
-sun_data = get_spot_condition(1, today_utc)
-
-now_minutes = now_dt.hour * 60 + now_dt.minute
-
-current_pressure = current_data.get('pressure_msl')
-past_pressure = past_data.get('pressure_msl')
-
-print(current_pressure)
-print(past_pressure)
-
+# This function give a suggestion for the fishing style based on wind conditions
+# Takes 'conditions' as argument ( this function stores the result in advice )
+# When 'advice' is declared his value is stored by this function which originally takes current_data as argument ( search for 'advice' near the end of the file )
+# When launching this function, current_data gets his name overwritte in conditions
+# wave_height, wind_speed_10m, wind_gusts_10m are taken by current_data
 def evaluate_fishing(conditions: dict) -> str:
     
     wave_m = conditions.get('wave_height', 0)
@@ -52,8 +51,14 @@ def evaluate_fishing(conditions: dict) -> str:
     else: 
         return "Spinning/Bolognese"
 
-advice = evaluate_fishing(current_data)
 
+# -------------------------------------------------------------------------
+
+
+# This functions gives the coastline_orientation for a specific spot, takes spot_id as argument
+# coastline_orientation is found directly in the spots table
+# coastline_orientation will also be used for:
+#                                                   classify_wind_direction, will be took as an argument
 def get_coastline_orientation(spot_id: int) -> int:
     with sqlite3.connect(path_db) as conn:
         cursor = conn.cursor()
@@ -64,9 +69,13 @@ def get_coastline_orientation(spot_id: int) -> int:
         """, (spot_id,))
         return cursor.fetchone()[0]
 
-coast_orientation = get_coastline_orientation(1)
-wind_dir = get_spot_condition(1, now_utc).get("wind_direction_10m", 0)
 
+# -------------------------------------------------------------------------
+
+
+# This function returns the general direction of the wind ( wind blows on your face, on your back or from your side )
+# Takes as arguments coast_orientation and wind_dir
+# wind_dir is took from current_data which takes all data from measures
 def classify_wind_direction(wind_dir: float, coast_orientation: int) -> str:
     diff = abs(wind_dir - coast_orientation) % 360
     if diff > 180:
@@ -79,37 +88,181 @@ def classify_wind_direction(wind_dir: float, coast_orientation: int) -> str:
     else:
         return "Lateral"
 
-wind_type = classify_wind_direction(wind_dir, coast_orientation)
 
-sunrise = sun_data.get("sunrise", 0)
-sunset = sun_data.get("sunset", 0)
-
-def calculate_activity_index(now_minutes: int, sun_data: dict, current_pressure: float, past_pressure: float) -> int:
-
-    dist_sunrise = abs(now_minutes - sunrise)
-    dist_sunset = abs(now_minutes - sunset)
-    light_score = 0
+# -------------------------------------------------------------------------
 
 
-    if dist_sunrise <= 60 or dist_sunset <= 60:
-        light_score = 40
-    elif dist_sunrise <= 120 or dist_sunset <= 120:
-        light_score = 20
+def get_light_score(now_minutes: int, sun_data: dict) -> int:
+        sunrise = sun_data.get("sunrise", 0)
+        sunset = sun_data.get("sunset", 0)
 
-    pressure_diff = current_pressure - past_pressure
-    pressure_score = 0
-    if pressure_diff <= -1.5:
-        pressure_score = 30
-    elif pressure_diff < 0:
-        pressure_score = 15
+        dist_sunrise = abs(now_minutes - sunrise)
+        dist_sunset = abs(now_minutes - sunset)
 
-    return min(30 + light_score + pressure_score, 100)
-
-punteggio = calculate_activity_index(now_minutes, sun_data, current_pressure, past_pressure)
-print("Indice attività:", punteggio)
+        if dist_sunrise <= 60 or dist_sunset <= 60:
+            return 35
+        elif dist_sunrise <= 120 or dist_sunset <= 120:
+            return 20
+        else:
+            return 0
 
 
+# -------------------------------------------------------------------------
 
+
+def get_sea_score(current_data: dict, past_data: dict) -> int:
+        current_wave_height = current_data.get("wave_height", 0)
+        past_wave_height = past_data.get("wave_height", 0)
+
+        wave_diff = current_wave_height - past_wave_height
+
+        if wave_diff <= -0.15 and current_wave_height >= 0.4:
+            return 40
+        elif current_wave_height >= 0.5:
+            return 25
+        else:
+            return 5 
+
+
+# -------------------------------------------------------------------------
+
+
+
+def get_period_score(current_data: dict) -> int:
+        wave_period = current_data.get("wave_period", 0)
+        
+        if wave_period >= 7.0:
+            return 25
+        elif wave_period >= 5.5:
+            return 15
+        else:
+            return 0
+
+
+# -------------------------------------------------------------------------
+
+
+def get_pressure_score(current_data: dict, past_data: dict) -> int:
+        current_pressure = current_data.get('pressure_msl', 1015)
+        past_pressure = past_data.get('pressure_msl', 1015)
+
+        pressure_diff = current_pressure - past_pressure
+
+        if pressure_diff <= -1.5:
+            return 10
+        elif pressure_diff < 0:
+            return 5
+        else: 
+            return 0
+
+
+# -------------------------------------------------------------------------
+
+
+# This function is bullshit
+def calculate_activity_index(now_minutes: int, sun_data: dict, current_data: dict, past_data: dict) -> int:
+    light_score = get_light_score(now_minutes, sun_data) 
+    sea_score = get_sea_score(current_data, past_data)
+    period_score = get_period_score(current_data)
+    pressure_score = get_pressure_score(current_data, past_data)
+    
+    return min(light_score + sea_score + period_score + pressure_score, 100)
+
+
+# -------------------------------------------------------------------------
+
+
+def analyze_sea_trend(current_data: dict, past_data: dict) -> str:
+    current_wave = current_data.get("wave_height", 0)
+    past_wave = past_data.get("wave_height", 0)
+    diff = round(current_wave - past_wave, 2)
+
+    if diff <= -0.15 and current_wave >= 0.4:
+        return f"Mare in scaduta  -  {diff}m"
+
+    elif diff >= 0.15:
+        return f"Mare montante  -  {diff}m"
+    
+    else:
+        return "Mare stabile"
+
+
+# -------------------------------------------------------------------------
+
+# This function gets the last downloaded conditions, takes as argument spot_id and ts_valid
+def get_last_download_time(spot_id: int, ts_valid: str) -> str:
+    with sqlite3.connect(path_db) as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT ts_emission
+            FROM measures
+            WHERE spot_id = ?
+            AND ts_valid = ?
+            LIMIT 1
+        """, (spot_id, ts_valid))
+        row = cursor.fetchone()
+        return row[0] if row else "Sconosciuto"
+
+
+
+# -------------------------------------------------------------------------
+
+
+
+# Variables for actual time in full or minutes, past hours ( to caldculate if fishs are going to be more active or not ) and italian time
+now_dt = datetime.now(timezone.utc)
+now_utc = now_dt.strftime("%Y-%m-%dT%H:00")
+today_utc = now_dt.strftime("%Y-%m-%d")
+past_3h_utc = (now_dt - timedelta(hours=3)).strftime("%Y-%m-%dT%H:00")
+now_minutes = now_dt.hour * 60 + now_dt.minute
+italian_time = now_dt.astimezone(ZoneInfo("Europe/Rome")).strftime("%H:00")
+
+# For cicle, for every spot in SPOTS ( 6 ) takes the id, the name, the coast_orientation and the last time the data is downloaded
+# Converts the time for the download in italian time
+for spot in SPOTS:
+    spot_id = spot["id"]
+    spot_name = spot["name"]
+    coast_orientation = spot["coastline_orientation"]
+    downloaded_at = get_last_download_time(spot_id, now_utc)
+    italian_dl = (
+        datetime.fromisoformat(downloaded_at)
+        .replace(tzinfo=timezone.utc)
+        .astimezone(ZoneInfo("Europe/Rome"))
+        .strftime("%Y-%m-%d %H:%M")
+    )
+
+    # For everyspot gets it attual data, its past ones and the datas of the sun ( sunset or sunrise )
+    current_data = get_spot_condition(spot_id, now_utc)
+    past_data = get_spot_condition(spot_id, past_3h_utc)
+    sun_data = get_spot_condition(spot_id, today_utc)
+
+    # For every spot get its attual pressure and past one and attual wind direction
+
+    wind_dir = current_data.get("wind_direction_10m", 0)
+
+    #For everyspot indicates which fishing style is going to be the best, his wind_type ( 'Onshore', 'Offshore' or 'Lateral')
+    # Also the 'score', score means the fish activity ( also bullshit )
+    advice = evaluate_fishing(current_data)
+    wind_type = classify_wind_direction(wind_dir, coast_orientation)
+    sea_trend = analyze_sea_trend(current_data, past_data)
+    score = calculate_activity_index(now_minutes, sun_data, current_data, past_data)
+
+    print(f"\n {spot_name}  |  Previsione delle: {italian_time}  |  Dati del: {italian_dl}\n Consiglio di pesca: {advice}  |  Vento: {wind_type}  |  Attività pesci: {score}/100  |  Stato della marea: {sea_trend}")
+    for var, val in current_data.items():
+        print(f"   {var}: {val}") 
+    for var2, val2 in past_data.items():
+        print(f"   Dati passati:   {var2}: {val2}")
+
+
+
+
+
+# print(f"Funzione condizioni per spot:  {get_spot_condition(1, now_utc)}")
+
+# print(f"Pressione attuale: {current_pressure}")
+# print(f"Pressione passata ( 3 ore fa ): {past_pressure}")
+
+# print("Indice attività:", punteggio)
 
 
 
