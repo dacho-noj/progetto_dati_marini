@@ -5,6 +5,7 @@ import sqlite3
 import os
 from config import SPOTS, MARINE_VARIABLES, WEATHER_VARIABLES   
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 
 
@@ -89,8 +90,8 @@ for spot in SPOTS:
                     VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
                     (d_weather["time"][i], now_utc, spot["id"], var, 0, minutes_value, "open-meteo", "forecast")
                 )
-
-        print(f"Dati salvati per spot {spot['name']}")
+        download_at = datetime.now(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%d %H:%M")
+        print(f"Dati salvati per spot {spot['name']} alle ore {download_at}  |  OPEN-METEO")
     # In case servers are down, Internet isn't optimal or any other exception, print the error and the spot it influences
     except Exception as e:
         print(f"Si è verificato un errore per lo spot {spot['name']}: {e}")

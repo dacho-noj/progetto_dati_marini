@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 import requests
 import sqlite3
 import os
@@ -39,6 +40,7 @@ def fetch_ispra_data(station_id: int) -> tuple[str, dict]:
 
     raw_time = table.find("caption").get_text(strip=True)
     ts_valid = datetime.strptime(raw_time, "%d/%m/%Y %H:%M").strftime("%Y-%m-%dT%H:00")
+    
 
     clean_data = {}
     for row in table.find_all("tr"):
@@ -83,7 +85,8 @@ for spot in SPOTS:
 
     ts_valid, data = cache[st_id]
     save_ispra_to_db(ts_valid, data, spot_id)
-    print(f"Salvato spot {spot['name']}")
+    download_at = datetime.now(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%d %H:%M")
+    print(f"Salvato spot {spot['name']} alle ore {download_at}  |  ISPRA")
     
 
 
