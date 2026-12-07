@@ -212,7 +212,7 @@ def analyze_tide_trend(current_real_data: dict, past_real_data: dict) -> str:
 
 
 # This function gets the last downloaded conditions, takes as argument spot_id and ts_valid
-def get_last_download_time(spot_id: int, ts_valid: str) -> str:
+def get_last_download_time(spot_id: int, ts_valid: str, source: str = "open-meteo") -> str:
     with sqlite3.connect(path_db) as conn:
         cursor = conn.cursor()
         cursor.execute("""
@@ -220,8 +220,9 @@ def get_last_download_time(spot_id: int, ts_valid: str) -> str:
             FROM measures
             WHERE spot_id = ?
             AND ts_valid = ?
+            AND SOURCE = ?
             LIMIT 1
-        """, (spot_id, ts_valid))
+        """, (spot_id, ts_valid, source))
         row = cursor.fetchone()
         return row[0] if row else "Sconosciuto"
 
@@ -252,6 +253,15 @@ for spot in SPOTS:
         .astimezone(ZoneInfo("Europe/Rome"))
         .strftime("%Y-%m-%d %H:%M")
     )
+    ispra_dl = get_last_download_time(spot_id, now_utc, source="ispra")
+    if ispra_dl:
+        italian_ispra_dl = (
+            datetime.fromisoformat(ispra_dl)
+            .replace(tzinfo=timezone.utc)
+            .astimezone(ZoneInfo("Europe/Rome"))
+            .strftime("%Y-%m-%d %H:%M")
+        )
+    else: italian_ispra_dl = "N/D"
 
     # For everyspot gets it attual data, its past ones and the datas of the sun ( sunset or sunrise )
     current_data = get_spot_condition(spot_id, now_utc)
@@ -280,6 +290,7 @@ for spot in SPOTS:
     for var2, val2 in past_data.items():
         print(f"   Dati passati:   {var2}: {val2}")
     print("\n---------------------------------------------------------\n") 
+    print(f"   Previsione delle: {italian_time}  |  Dati di ISPRA caricati alle {italian_ispra_dl}")
     for var3, val3 in current_real_data.items():
         print(f"   Dati reali attuali ISPRA:   {var3}: {val3}")
     print("\n---------------------------------------------------------\n") 
