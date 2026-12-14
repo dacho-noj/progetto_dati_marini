@@ -50,6 +50,22 @@ cursor.execute("""
     #type = origin type for the data 
 
 
+
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS catches (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        spot_id INTEGER NOT NULL,
+        catch_time_utc TEXT NOT NULL,
+        catch_time_local TEXT NOT NULL,
+        species TEXT NOT NULL,
+        technique TEXT,
+        notes TEXT,
+        FOREIGN KEY (spot_id) REFERENCES spots(id)
+    )
+""")
+
+
+
 #Query to save new spots, will ignore spots already created ( to avoid creating exact duplicates )
 for spot in SPOTS:
     cursor.execute("""
