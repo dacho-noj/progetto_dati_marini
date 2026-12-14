@@ -82,11 +82,14 @@ for spot in SPOTS:
             cache[st_id] = fetch_ispra_data(st_id)
         except Exception as e:
             print(f"Si è verificato un errore...")
+            continue
 
     ts_valid, data = cache[st_id]
     save_ispra_to_db(ts_valid, data, spot_id)
     download_at = datetime.now(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%d %H:%M")
-    print(f"Salvato spot {spot['name']} alle ore {download_at}  |  ISPRA")
+    print(f"Salvato spot {spot['name']}  |  ISPRA")
+
+print(f"I dati sono stati scaricati alle {download_at} da ISPRA")
     
 
 

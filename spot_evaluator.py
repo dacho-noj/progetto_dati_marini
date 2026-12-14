@@ -231,6 +231,25 @@ def get_last_download_time(spot_id: int, ts_valid: str, source: str = "open-mete
 # -------------------------------------------------------------------------
 
 
+def get_latest_ispra_download(spot_id: int) -> tuple[str, dict]:
+    with sqlite3.connect(path_db) as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT MAX(ts_valid)
+            FROM measures
+            WHERE spot_id = ?
+            AND source = 'ispra'
+        """, (spot_id,))
+        row = cursor.fetchone()
+        if not row or not row[0]:
+            return "", {}
+        latest_ts = row[0]
+        return latest_ts, get_spot_condition(spot_id, latest_ts, source="ispra")
+
+
+# -------------------------------------------------------------------------
+
+
 
 # Variables for actual time in full or minutes, past hours ( to caldculate if fishs are going to be more active or not ) and italian time
 now_dt = datetime.now(timezone.utc)
@@ -253,47 +272,45 @@ for spot in SPOTS:
         .astimezone(ZoneInfo("Europe/Rome"))
         .strftime("%Y-%m-%d %H:%M")
     )
-    ispra_dl = get_last_download_time(spot_id, now_utc, source="ispra")
-    if ispra_dl:
+
+    latest_ispra_ts, current_real_data = get_latest_ispra_download(spot_id)
+    if latest_ispra_ts:
+        ispra_dl = get_last_download_time(spot_id, latest_ispra_ts, source="ispra")
         italian_ispra_dl = (
             datetime.fromisoformat(ispra_dl)
             .replace(tzinfo=timezone.utc)
             .astimezone(ZoneInfo("Europe/Rome"))
             .strftime("%Y-%m-%d %H:%M")
         )
-    else: italian_ispra_dl = "N/D"
+        past_ispra_ts = (datetime.fromisoformat(latest_ispra_ts) - timedelta(hours=3)).strftime("%Y-%m-%dT%H:00")
+        past_real_data = get_spot_condition(spot_id, past_ispra_ts, source="ispra")
+    else:
+        italian_ispra_dl = "N/D"
+        past_real_data = {}
 
-    # For everyspot gets it attual data, its past ones and the datas of the sun ( sunset or sunrise )
     current_data = get_spot_condition(spot_id, now_utc)
     past_data = get_spot_condition(spot_id, past_3h_utc)
     sun_data = get_spot_condition(spot_id, today_utc)
 
-    # For every spot get its attual pressure and past one and attual wind direction
     wind_dir = current_data.get("wind_direction_10m", 0)
 
-    #For everyspot indicates which fishing style is going to be the best, his wind_type ( 'Onshore', 'Offshore' or 'Lateral')
-    # Also the 'score', score means the fish activity ( also bullshit )
     advice = evaluate_fishing(current_data)
     wind_type = classify_wind_direction(wind_dir, coast_orientation)
     sea_trend = analyze_sea_trend(current_data, past_data)
     score = calculate_activity_index(now_minutes, sun_data, current_data, past_data)
-
-    current_real_data = get_spot_condition(spot_id, now_utc, source="ispra")
-    past_real_data = get_spot_condition(spot_id, past_3h_utc, source="ispra")
     tide_trend = analyze_tide_trend(current_real_data, past_real_data)
 
-
-    print(f"\n {spot_name}  |  Previsione delle: {italian_time}  |  Dati del: {italian_dl}\n Consiglio di pesca: {advice}  |  Vento: {wind_type}  |  Attività pesci: {score}/100  |  Stato della marea: {sea_trend}  |  Stato della marea ISPRA: {tide_trend}\n")
+    print(f"\n {spot_name}  |  Bollettino delle: {italian_time}  |  Dati scaricati alle: {italian_dl}\n Consiglio di pesca: {advice}  |  Vento: {wind_type}  |  Attività pesci: {score}/100  |  Stato della marea: {sea_trend}  |  Stato della marea ISPRA: {tide_trend}\n")
     for var1, val1 in current_data.items():
         print(f"   Dati attuali:   {var1}: {val1}")
-    print("\n---------------------------------------------------------\n") 
+    print("\n---------------------------------------------------------\n")
     for var2, val2 in past_data.items():
         print(f"   Dati passati:   {var2}: {val2}")
-    print("\n---------------------------------------------------------\n") 
+    print("\n---------------------------------------------------------\n")
     print(f"   Previsione delle: {italian_time}  |  Dati di ISPRA caricati alle {italian_ispra_dl}")
     for var3, val3 in current_real_data.items():
         print(f"   Dati reali attuali ISPRA:   {var3}: {val3}")
-    print("\n---------------------------------------------------------\n") 
+    print("\n---------------------------------------------------------\n")
     for var4, val4 in past_real_data.items():
         print(f"   Dati reali passati ISPRA:   {var4}: {val4}")
 

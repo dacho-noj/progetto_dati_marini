@@ -91,10 +91,12 @@ for spot in SPOTS:
                     (d_weather["time"][i], now_utc, spot["id"], var, 0, minutes_value, "open-meteo", "forecast")
                 )
         download_at = datetime.now(ZoneInfo("Europe/Rome")).strftime("%Y-%m-%d %H:%M")
-        print(f"Dati salvati per spot {spot['name']} alle ore {download_at}  |  OPEN-METEO")
+        print(f"Dati salvati per spot {spot['name']}  |  OPEN-METEO")
     # In case servers are down, Internet isn't optimal or any other exception, print the error and the spot it influences
     except Exception as e:
         print(f"Si è verificato un errore per lo spot {spot['name']}: {e}")
+
+print(f"I dati sono stati scaricati alle {download_at} da OPEN-METEO")
 
 # Automatically deletes data 30 days old
 limit_30dd = (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%S")
