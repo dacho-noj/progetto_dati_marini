@@ -250,6 +250,46 @@ def get_latest_ispra_download(spot_id: int) -> tuple[str, dict]:
 # -------------------------------------------------------------------------
 
 
+def get_telegram_report() -> str:
+    now_dt = datetime.now(timezone.utc)
+    now_utc = now_dt.strftime("%Y-%m-%dT%H:00")
+    today_utc = now_dt.strftime("%Y-%m-%d")
+    past_3h_utc = (now_dt - timedelta(hours=3)).strftime("%Y-%m-%dT%H:00")
+    now_minutes = now_dt.hour * 60 + now_dt.minute
+    italian_time = now_dt.astimezone(ZoneInfo("Europe/Rome")).strftime("%H:00")
+
+    lines = [f"🌊 *BOLLETTINO PESCA - Ore {italian_time}*\n"]
+
+    for spot in SPOTS:
+        spot_id = spot["id"]
+        current_data = get_spot_condition(spot_id, now_utc)
+        past_data = get_spot_condition(spot_id, past_3h_utc)
+        sun_data = get_spot_condition(spot_id, today_utc)
+
+        latest_ispra_ts, current_real_data = get_latest_ispra_download(spot_id)
+        if latest_ispra_ts:
+            past_ispra_ts = (datetime.fromisoformat(latest_ispra_ts) - timedelta(hours=3)).strftime("%Y-%m-%dT%H:00")
+            past_real_data = get_spot_condition(spot_id, past_ispra_ts, source="ispra")
+        else:
+            past_real_data = {}
+
+        advice = evaluate_fishing(current_data)
+        wind_type = classify_wind_direction(current_data.get("wind_direction_10m", 0), spot["coastline_orientation"])
+        sea_trend = analyze_sea_trend(current_data, past_data)
+        score = calculate_activity_index(now_minutes, sun_data, current_data, past_data)
+        tide_trend = analyze_tide_trend(current_real_data, past_real_data)
+
+        lines.append(
+            f"📍 *{spot['name']}*\n"
+            f"🎣 {advice} | Vento: {wind_type}\n"
+            f"📊 Attività: *{score}/100* | {sea_trend}\n"
+            f"🌊 Onda: {current_data.get('wave_height', 'N/D')}m | ISPRA: {current_real_data.get('water_level', 'N/D')}m ({tide_trend})\n"
+        )
+
+    return "\n".join(lines)
+
+
+# -------------------------------------------------------------------------
 
 # Variables for actual time in full or minutes, past hours ( to caldculate if fishs are going to be more active or not ) and italian time
 now_dt = datetime.now(timezone.utc)
@@ -259,6 +299,8 @@ past_3h_utc = (now_dt - timedelta(hours=3)).strftime("%Y-%m-%dT%H:00")
 now_minutes = now_dt.hour * 60 + now_dt.minute
 italian_time = now_dt.astimezone(ZoneInfo("Europe/Rome")).strftime("%H:00")
 
+
+lines = []
 # For cicle, for every spot in SPOTS ( 6 ) takes the id, the name, the coast_orientation and the last time the data is downloaded
 # Converts the time for the download in italian time
 for spot in SPOTS:
@@ -313,7 +355,6 @@ for spot in SPOTS:
     print("\n---------------------------------------------------------\n")
     for var4, val4 in past_real_data.items():
         print(f"   Dati reali passati ISPRA:   {var4}: {val4}")
-
 
 
 
